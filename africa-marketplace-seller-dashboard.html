@@ -1703,10 +1703,9 @@
               >Price</label
             ><input
               id="editPrice"
-              type="number"
-              min="0"
-              step="0.01"
-              placeholder="Leave blank for price on request"
+              type="text"
+              inputmode="decimal"
+              placeholder="e.g. 150000 FCFA (leave blank for price on request)"
               class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-red-400 focus:ring-4 focus:ring-red-100"
             />
           </div>
@@ -1936,10 +1935,9 @@
                   ></label
                 ><input
                   id="newPrice"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="Enter price"
+                  type="text"
+                  inputmode="decimal"
+                  placeholder="e.g. 150000 or 150 000 FCFA"
                   class="create-input"
                 />
               </div>
@@ -2847,7 +2845,7 @@
           price:
             item.price == null
               ? "Price on request"
-              : `${item.currency || "KES"} ${Number(item.price).toLocaleString()}`,
+              : `${item.currency === "XOF" ? "FCFA" : (item.currency || "KES")} ${Number(item.price).toLocaleString("en-US")}`,
           location:
             [city, country].filter(Boolean).join(", ") ||
             "Location not provided",
@@ -3297,6 +3295,22 @@
         selectedFiles.splice(Number(button.dataset.removeImage), 1);
         renderImagePreviews();
       });
+      // CFA franc is a whole-number currency. Accept 150000, 150 000, 150.000 or 150,000 as 150000 XOF.
+      function parseListingPrice(value, currency) {
+        let raw = String(value == null ? "" : value).trim();
+        if (!raw) return null;
+        if (String(currency).toUpperCase() === "XOF") {
+          raw = raw.replace(/\s|\u00a0|\u202f/g, "").replace(/[.,](?=\d{3}(?:[.,]|$))/g, "");
+          if (!/^\d+$/.test(raw)) throw new Error("FCFA price must be a whole amount, e.g. 150000 for 150,000 FCFA.");
+        } else {
+          raw = raw.replace(/[\s,]/g, "");
+          if (!/^(?:\d+)(?:\.\d+)?$/.test(raw)) throw new Error("Please enter a valid numeric price.");
+        }
+        const n = Number(raw);
+        if (!Number.isSafeInteger(n) && String(currency).toUpperCase() === "XOF") throw new Error("Invalid FCFA amount.");
+        if (!Number.isFinite(n) || n < 0) throw new Error("Price must be zero or greater.");
+        return n;
+      }
       async function uploadListingImages() {
         const urls = [];
         for (const file of selectedFiles) {
@@ -3759,15 +3773,9 @@
           );
           return;
         }
-        if (
-          priceText &&
-          (!Number.isFinite(Number(priceText)) || Number(priceText) < 0)
-        ) {
-          showEditError(
-            "Enter a valid price of zero or more, or leave it blank if the price is negotiable.",
-          );
-          return;
-        }
+        let editedPrice;
+        try { editedPrice = parseListingPrice(priceText, currency); }
+        catch (error) { showEditError(error.message); return; }
         if (!currency || !countryCode || !city) {
           showEditError(
             "Choose a currency and country, and enter the city or town.",
@@ -3797,7 +3805,7 @@
           const updatePayload = {
             title,
             description,
-            price: priceText === "" ? null : Number(priceText),
+            price: editedPrice,
             currency,
             country_code: countryCode,
             city,
@@ -3908,7 +3916,7 @@
             throw new Error("Please choose a currency from the list.");
           if (countryCode && !/^[A-Z]{2}$/.test(countryCode))
             throw new Error("Country code must contain 2 letters, such as KE.");
-          const priceValue = priceText === "" ? null : Number(priceText);
+          const priceValue = parseListingPrice(priceText, currency);
           if (
             priceValue !== null &&
             (!Number.isFinite(priceValue) || priceValue < 0)
@@ -5629,5 +5637,6 @@
         window.ampMembership = { init, refresh };
       })();
     </script>
+    <script defer src="./amp-support-chatbot.js"></script>
   </body>
 </html>

@@ -1814,10 +1814,14 @@ var VISITOR_DASHBOARD =
           var priceText =
             row.price === null || row.price === undefined
               ? "Contact for price"
-              : (row.currency ? String(row.currency).trim() : "KES") +
-                " " +
-                Number(row.price).toLocaleString();
+              : (String(row.currency || "KES").toUpperCase() === "XOF" ? "FCFA " : (row.currency ? String(row.currency).trim() : "KES") + " ") +
+                Number(row.price).toLocaleString("en-US", { maximumFractionDigits: 2 });
           var images = Array.isArray(row.image_urls) ? row.image_urls : [];
+          if (!images.length && typeof row.image_urls === "string") {
+            try { var parsedImages = JSON.parse(row.image_urls); images = Array.isArray(parsedImages) ? parsedImages : [row.image_urls]; }
+            catch (_) { images = [row.image_urls]; }
+          }
+          images = images.filter(function (url) { return typeof url === "string" && /^https?:\/\//i.test(url); });
           return {
             id: row.id,
             dbId: row.id,
@@ -2808,7 +2812,38 @@ var VISITOR_DASHBOARD =
           })[0];
           if (!l) return;
           current = l;
-          $("#dArt").innerHTML = imgBlock(l, true);
+          var galleryUrls = (Array.isArray(l.images) && l.images.length ? l.images : (l.img ? [l.img] : []));
+          if (galleryUrls.length > 1) {
+            var safeUrls = galleryUrls.filter(function(u){return typeof u === "string" && /^https?:\/\//i.test(u);});
+            var galleryContainer = $("#dArt");
+            galleryContainer.innerHTML = '<div class="absolute inset-0 flex flex-col bg-gray-950"><div class="relative min-h-0 flex-1"><img id="ampGalleryMain" class="h-full w-full object-contain" alt="' + esc(l.title) + ' photo 1" />' +
+              '<button type="button" id="ampGalleryPrev" aria-label="Previous photo" class="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-black/70 px-3 py-2 text-xl text-white">&#8249;</button>' +
+              '<button type="button" id="ampGalleryNext" aria-label="Next photo" class="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black/70 px-3 py-2 text-xl text-white">&#8250;</button>' +
+              '<div id="ampGalleryCounter" class="absolute bottom-2 right-2 rounded-full bg-black/70 px-3 py-1 text-xs font-semibold text-white"></div></div>' +
+              '<div id="ampGalleryThumbs" class="flex shrink-0 gap-2 overflow-x-auto bg-white p-2" aria-label="Listing photos"></div></div>';
+            var activePhoto = 0;
+            var thumbs = galleryContainer.querySelector("#ampGalleryThumbs");
+            safeUrls.forEach(function(url, idx){
+              var button = document.createElement("button");
+              button.type="button"; button.className="shrink-0 rounded-md border-2 border-transparent focus-visible:border-red-600";
+              button.setAttribute("aria-label","Show photo " + (idx+1));
+              var img=document.createElement("img"); img.src=url; img.alt=""; img.className="h-14 w-16 rounded object-cover"; img.loading="lazy";
+              button.appendChild(img); button.addEventListener("click",function(){showGalleryImage(idx);}); thumbs.appendChild(button);
+            });
+            function showGalleryImage(n){
+              if(!safeUrls.length)return;
+              activePhoto=(n+safeUrls.length)%safeUrls.length;
+              var mainImg=galleryContainer.querySelector("#ampGalleryMain");
+              mainImg.src=safeUrls[activePhoto]; mainImg.alt=l.title+" photo "+(activePhoto+1);
+              galleryContainer.querySelector("#ampGalleryCounter").textContent=(activePhoto+1)+" / "+safeUrls.length;
+              Array.from(thumbs.children).forEach(function(btn,i){btn.classList.toggle("border-red-600",i===activePhoto);btn.setAttribute("aria-pressed",String(i===activePhoto));});
+            }
+            galleryContainer.querySelector("#ampGalleryPrev").addEventListener("click",function(){showGalleryImage(activePhoto-1);});
+            galleryContainer.querySelector("#ampGalleryNext").addEventListener("click",function(){showGalleryImage(activePhoto+1);});
+            showGalleryImage(0);
+          } else {
+            $("#dArt").innerHTML = imgBlock(l, true);
+          }
           $("#dTag").textContent = catById(l.cat).label + " · " + l.sub;
           $("#dTitle").textContent = l.title;
           $("#dPrice").textContent = l.price;
@@ -3117,6 +3152,12 @@ var VISITOR_DASHBOARD =
           loadApprovedListings(1);
         });
         var params = new URLSearchParams(location.search);
+        var requestVisitorLogin = params.get("login") === "1";
+        if (requestVisitorLogin) {
+          setAuthMode("login");
+          $("#memberForm").reset();
+          openDlg("member");
+        }
         if (params.get("q")) {
           state.q = params.get("q");
           $("#topQ").value = state.q;
@@ -3133,10 +3174,11 @@ var VISITOR_DASHBOARD =
         } else {
           loadApprovedListings();
           // Ask once on the first visit; geolocation itself only runs after consent.
-          setTimeout(function () { openDlg("loc"); }, 500);
+          if (!requestVisitorLogin) setTimeout(function () { openDlg("loc"); }, 500);
         }
         refreshAuth();
       })();
     </script>
+    <script defer src="./amp-support-chatbot.js"></script>
   </body>
 </html>

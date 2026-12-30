@@ -11,7 +11,7 @@
     <meta name="theme-color" content="#dc2626" />
     <link
       rel="icon"
-      href="./AMP-logo-icon.png"
+      href="./AMP-logo-icon.webp"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -228,8 +228,8 @@
       .btn-spinner { display:inline-block; width:1rem; height:1rem; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:btnSpin .7s linear infinite; vertical-align:middle; margin-right:.45rem; }
       @keyframes btnSpin { to { transform:rotate(360deg); } }
     </style>
-  <link rel="stylesheet" href="amp-messaging.css">
-<script src="amp-messaging.js"></script>
+  <link rel="stylesheet" href="amp-messaging.css?v=3">
+<script src="amp-messaging.js?v=3"></script>
 </head>
 
   <body class="bg-gray-50 antialiased">
@@ -311,7 +311,7 @@
               href="index.html"
               class="font-display text-lg font-extrabold tracking-tight sm:text-xl"
               aria-label="Africa Market Place home"
-              ><img src="./AMP-logo-navbar-compact.png" alt="Africa Market Place" width="178" height="40" class="block w-[145px] sm:w-[178px] h-auto max-h-10 object-contain" /></a
+              ><img src="./AMP-logo-navbar-compact.webp" alt="Africa Market Place" width="178" height="40" class="block w-[145px] sm:w-[178px] h-auto max-h-10 object-contain" /></a
             >
           </div>
 
@@ -1010,13 +1010,16 @@
             <div><label for="inqEmail" class="text-sm font-medium">Email address</label><input id="inqEmail" type="email" maxlength="254" autocomplete="email" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"></div>
             <div><label for="inqPhone" class="text-sm font-medium">Phone number</label><input id="inqPhone" type="tel" maxlength="30" autocomplete="tel" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"></div>
           </div>
-          <div><label for="inqMessage" class="text-sm font-medium">Message</label><textarea id="inqMessage" rows="5" maxlength="5000" required placeholder="Hi, I'm interested in this listing. Is it still available?" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"></textarea><p class="mt-1 text-xs text-ink-500">Please do not include passwords or sensitive financial information.</p></div>
+          <div><label for="inqMessage" class="text-sm font-medium">Message</label><textarea id="inqMessage" rows="5" maxlength="4000" required placeholder="Hi, I'm interested in this listing. Is it still available?" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"></textarea><p class="mt-1 text-xs text-ink-500">Please do not include passwords or sensitive financial information.</p></div>
           <p id="inqError" class="hidden rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert"></p>
           <button id="inqSubmit" type="submit" class="w-full rounded-lg bg-brand-600 py-3 text-sm font-semibold text-white transition hover:bg-brand-700">Send inquiry</button>
         </div>
       </form>
     </dialog>
 
+    <dialog id="dlg-visitor-chat" class="amp-chat-dialog" aria-labelledby="visitorChatTitle">
+      <div class="amp-chat-dialog-inner"><header class="amp-chat-dialog-head"><h2 id="visitorChatTitle">Conversation</h2><button type="button" data-close class="amp-outline" aria-label="Close conversation">Close ✕</button></header><div id="visitorChatHost"></div></div>
+    </dialog>
     <!-- Create dialog -->
     <dialog
       id="dlg-create"
@@ -1722,7 +1725,23 @@ var VISITOR_DASHBOARD =
           if (saved.error) throw new Error("Visitor profile could not be saved: " + saved.error.message);
           return requireVisitorRole(user);
         }
-        function goToVisitorDashboard() { window.location.href = VISITOR_DASHBOARD; }
+        function goToVisitorDashboard() {
+          var url = new URL(VISITOR_DASHBOARD, location.href);
+          try {
+            var intent = JSON.parse(sessionStorage.getItem("amp_visitor_intent") || "null");
+            sessionStorage.removeItem("amp_visitor_intent");
+            if (intent && Date.now() - intent.created < 1800000) {
+              if (intent.inbox) url.searchParams.set("inbox","1");
+              if (intent.item) url.searchParams.set("item",intent.item);
+            }
+          } catch (_) {}
+          window.location.href = url.href;
+        }
+        function requireMessageLogin(intent) {
+          try { sessionStorage.setItem("amp_visitor_intent", JSON.stringify({...intent,created:Date.now()})); } catch (_) {}
+          setAuthMode("login");
+          if (!$("#dlg-member").open) openDlg("member");
+        }
 
         function setAuthMode(mode) {
           authMode = mode;
@@ -1740,7 +1759,14 @@ var VISITOR_DASHBOARD =
           $("#mBody").classList.remove("hidden");
         }
         function updateAuthHeader(user) {
+          var previousUser = ampUser;
           ampUser = user || null;
+          if (previousUser && previousUser.id !== ampUser?.id) {
+            inboxRows = []; inboxSignature = ""; inboxQuery = ""; inboxError = ""; inboxOwner = null;
+            window.AMPChat?.unmount($("#visitorChatHost"));
+            if ($("#dlg-visitor-chat")?.open) $("#dlg-visitor-chat").close();
+            if (state.view === "inbox") renderInbox();
+          }
           var authButtons = $$('[data-auth-control]');
           authButtons.forEach(function (b) {
             if (ampUser) {
@@ -1883,6 +1909,7 @@ var VISITOR_DASHBOARD =
               .range(from, to);
           }
           if (result.error) {
+            if(state.view==="inbox"){renderInbox();return;}
             console.error("Could not load approved marketplace listings:", result.error);
             listings = [];
             grid.innerHTML = "";
@@ -1904,6 +1931,7 @@ var VISITOR_DASHBOARD =
             $("#emptyTitle").textContent = "No approved listings yet";
             $("#emptyMsg").textContent = "New listings will appear here after an administrator approves them.";
           }
+          if (state.view === "inbox") return;
           var sharedItemId = new URLSearchParams(location.search).get("item");
           if (sharedItemId) {
             var shared = listings.find(function (item) { return item.dbId === sharedItemId; });
@@ -1979,41 +2007,55 @@ var VISITOR_DASHBOARD =
         var totalApprovedListings = 0;
         var totalListingPages = 1;
 
-        var inboxRows = [];
+        var inboxRows = [], inboxQuery = "", inboxSignature = "", inboxOwner = null, inboxLoading = false, inboxError = "";
         function renderInbox() {
           var grid = $("#grid");
-          $("#directory").classList.add("hidden");
-          $("#subChips").classList.add("hidden");
-          $("#empty").classList.add("hidden");
+          $("#directory").classList.add("hidden"); $("#subChips").classList.add("hidden");
+          $("#empty").classList.add("hidden"); $("#marketplacePagination").classList.add("hidden");
           grid.classList.remove("hidden");
-          grid.innerHTML = '<div class="col-span-full"><div class="mb-5 rounded-2xl border border-red-100 bg-gradient-to-r from-red-50 to-white p-5"><p class="text-xs font-bold uppercase tracking-widest text-brand-700">Visitor message centre</p><h3 class="mt-1 font-display text-2xl font-extrabold">My enquiries</h3><p class="mt-2 text-sm text-ink-600">See the questions you sent to sellers, which product each question is about, and your conversation history.</p></div>' +
-            (inboxRows.length ? inboxRows.map(function (row) {
-              var when = row.created_at ? new Date(row.created_at).toLocaleString() : "";
-              var ref = String(row.id || "").slice(0, 8).toUpperCase();
-              return '<article class="mb-4 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-card">' +
-                '<div class="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 bg-gray-50/70 p-4 sm:px-5"><div><p class="text-[11px] font-bold uppercase tracking-wide text-brand-700">Enquiry #' + esc(ref) + '</p><p class="mt-1 text-sm font-bold text-ink-900">Your message to the seller</p><p class="mt-1 text-xs text-ink-500">Sent ' + esc(when) + '</p></div><span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">' + esc(row.status || "Sent") + '</span></div>' +
-                '<div class="p-4 sm:p-5"><p class="mb-2 text-[11px] font-bold uppercase tracking-wide text-ink-500">Your question</p><p class="whitespace-pre-wrap rounded-xl bg-gray-50 p-4 text-sm leading-6 text-ink-800">' + esc(row.message || "") + '</p>' +
-                '<div class="mt-4 flex flex-wrap items-center justify-between gap-3"><span class="text-xs text-ink-500">Product reference: ' + esc(String(row.item_id || "Not available").slice(0, 12)) + '</span><div class="flex flex-wrap gap-2">' +
-                (row.item_id ? '<button type="button" data-inquiry-product="' + esc(row.item_id) + '" class="rounded-lg border border-gray-300 px-3 py-2 text-xs font-semibold hover:border-brand-600">View product</button>' : '') +
-                '<button type="button" data-visitor-thread="' + esc(row.id) + '" class="rounded-lg bg-brand-600 px-3 py-2 text-xs font-semibold text-white hover:bg-brand-700">Open chat</button></div></div><div id="visitor-thread-' + esc(row.id) + '" class="mt-4 hidden rounded-xl border border-gray-200 bg-gray-50 p-3"></div></div></article>';
-            }).join("") : '<div class="rounded-2xl border border-dashed border-gray-300 bg-white p-10 text-center"><div class="mb-3 text-3xl">✉</div><p class="font-bold text-ink-900">No enquiries sent yet</p><p class="mt-2 text-sm text-ink-600">Open a product and choose “Message seller” to ask a question. Your enquiry will appear here.</p></div>') + '</div>';
+          if (!$("#ampVisitorInbox")) {
+            grid.innerHTML = '<div class="col-span-full" id="ampVisitorInbox"><div class="rounded-2xl border border-red-100 bg-gradient-to-r from-red-50 to-white p-5"><h3 class="font-display text-2xl font-extrabold">Your conversations</h3><p class="mt-2 text-sm text-ink-600">Ask sellers about listings and continue your conversations here.</p></div><div class="amp-inbox-toolbar"><input id="ampInboxSearch" class="amp-inbox-search" type="search" placeholder="Search sellers, products or messages" aria-label="Search conversations"><button type="button" id="ampInboxRefresh" class="amp-outline">Refresh inbox</button></div><p id="ampInboxNote" class="amp-inbox-note" role="status"></p><div id="ampInboxList" class="rounded-2xl bg-white border border-gray-200"></div></div>';
+            $("#ampInboxSearch").value = inboxQuery;
+            $("#ampInboxSearch").addEventListener("input",function(){inboxQuery=this.value;paintInboxList();});
+            $("#ampInboxRefresh").addEventListener("click",function(){loadInbox(false);});
+          }
           $("#mainTitle").textContent = "Inbox";
-          $("#filterStatus").textContent = inboxRows.length + " sent enquiry" + (inboxRows.length === 1 ? "" : "ies");
-          $$("#navList .side-item[data-view]").forEach(function (b) { b.setAttribute("aria-current", String(b.dataset.view === "inbox")); });
+          $$("#navList .side-item[data-view]").forEach(b=>b.setAttribute("aria-current",String(b.dataset.view==="inbox")));
+          paintInboxList();
         }
-        $("#grid").addEventListener("click", async function (event) {
-          var button = event.target.closest("[data-visitor-thread]");
-          if (!button || !ampUser) return;
-          var id = button.getAttribute("data-visitor-thread");
-          var row = inboxRows.find(function (r) { return String(r.id) === id; });
-          if (!row) return;
-          var panel = document.getElementById("visitor-thread-" + id);
-          if (!panel) return;
-          if (!panel.classList.contains("hidden")) { panel.classList.add("hidden"); button.textContent = "Open chat"; return; }
-          panel.classList.remove("hidden"); button.textContent = "Close chat";
-          panel.innerHTML = '<p class="text-sm text-ink-500">Loading conversation…</p>';
-          window.AMPChat.mount(ampPublicClient, ampUser, row, panel);
+        function paintInboxList() {
+          var host=$("#ampInboxList"), note=$("#ampInboxNote");
+          if (!host || state.view!=="inbox") return;
+          if (!ampUser) {
+            host.innerHTML='<div class="amp-inbox-empty"><strong>Sign in to view your messages</strong><p>Your conversations are linked to your visitor account.</p><button type="button" class="amp-primary" id="ampInboxLogin">Visitor login</button></div>';
+            $("#ampInboxLogin").addEventListener("click",()=>requireMessageLogin({inbox:true}));
+            note.textContent="";$("#filterStatus").textContent="Sign in required";return;
+          }
+          if (inboxError && !inboxRows.length) {
+            host.innerHTML='<div class="amp-inbox-empty"><strong>Inbox unavailable</strong><p>'+esc(inboxError)+'</p><button type="button" id="ampInboxRetry" class="amp-primary">Try again</button></div>';
+            $("#ampInboxRetry").addEventListener("click",()=>loadInbox(false));
+          } else if (inboxLoading && !inboxRows.length) {
+            host.innerHTML='<div class="amp-chat-loading"><i></i> Loading conversations…</div>';
+          } else {window.AMPChat.renderCards(host,inboxRows,ampUser,"visitor",inboxQuery);}
+          note.textContent=inboxError|| (inboxLoading?"Refreshing conversations…":"Automatically refreshed while this inbox is open.");
+          $("#filterStatus").textContent=inboxError?"Inbox temporarily unavailable":inboxRows.length+" conversation"+(inboxRows.length===1?"":"s");
+        }
+        $("#grid").addEventListener("click", function(event) {
+          var button=event.target.closest("[data-visitor-thread]");
+          if(!button||!ampUser)return;
+          var row=inboxRows.find(r=>String(r.id)===button.dataset.visitorThread);
+          if(!row||row.customer_id!==ampUser.id)return;
+          $("#visitorChatTitle").textContent="Conversation with "+row.seller_name;
+          openDlg("visitor-chat");
+          window.AMPChat.mount(ampPublicClient,ampUser,row,$("#visitorChatHost"),{onChange:()=>loadInbox(true)});
         });
+        $("#dlg-visitor-chat").addEventListener("close",()=>{window.AMPChat?.unmount($("#visitorChatHost"));if(state.view==="inbox")loadInbox(true);});
+        function openInbox(loginPrompt=true) {
+          state.view="inbox";state.cat=null;state.sub=null;state.q="";
+          $("#topQ").value="";$("#sideQ").value="";
+          if(!ampUser&&loginPrompt)requireMessageLogin({inbox:true});
+          loadInbox(false);
+        }
         // Open the exact product attached to a buyer inquiry using inquiries.item_id.
         $("#grid").addEventListener("click", async function (event) {
           var button = event.target.closest("[data-inquiry-product]");
@@ -2027,6 +2069,7 @@ var VISITOR_DASHBOARD =
               .select("id,user_id,title,description,price,currency,country_code,city,image_urls,status,created_at,category_id,subcategory,category_name,profiles!items_user_id_fkey(full_name)")
               .eq("id", productId)
               .maybeSingle();
+            if (result.error) result = await ampPublicClient.from("items").select("id,user_id,title,description,price,currency,country_code,city,image_urls,status,created_at,category_id,subcategory,category_name").eq("id",productId).maybeSingle();
             if (result.error) throw result.error;
             if (!result.data) throw new Error("The referenced product could not be found.");
             var product = mapDbItem(result.data, listings.length);
@@ -2047,33 +2090,31 @@ var VISITOR_DASHBOARD =
           }
         });
 
-        async function loadInbox() {
-          if (!ampUser) {
-            toast("Please log in to view your inbox.");
-            setAuthMode("login");
-            openDlg("member");
-            return;
-          }
-          $("#mainTitle").textContent = "Inbox";
-          $("#filterStatus").textContent = "Loading your messages…";
-          $("#grid").classList.remove("hidden");
-          $("#grid").innerHTML = '<div class="col-span-full rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-ink-500"><span class="btn-spinner" aria-hidden="true"></span>Loading inbox…</div>';
-          $("#directory").classList.add("hidden");
-          $("#empty").classList.add("hidden");
+        async function loadInbox(quiet=false) {
+          if(state.view!=="inbox")return;
+          if(!ampUser) {renderInbox();return;}
+          if(inboxLoading)return;
+          if(!window.AMPChat){inboxError="The messaging file is missing. Please reload the site.";renderInbox();return;}
+          var owner=ampUser.id; inboxOwner=owner; inboxLoading=true;
+          if(!quiet||!$("#ampVisitorInbox"))renderInbox();
           try {
-            var result = await ampPublicClient.from("inquiries")
-              .select("id,item_id,seller_id,customer_id,customer_name,customer_email,customer_phone,message,status,created_at")
-              .eq("customer_id", ampUser.id)
-              .order("created_at", { ascending: false });
-            if (result.error) throw result.error;
-            inboxRows = result.data || [];
-            renderInbox();
-          } catch (error) {
-            console.error("Inbox load failed:", error);
-            $("#grid").innerHTML = '<div class="col-span-full rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-700">Could not load your inbox. Please check the database SELECT policy for enquiries sent by your visitor account (customer_id). ' + esc(error.message || "") + '</div>';
-            $("#filterStatus").textContent = "Inbox unavailable";
+            var rows=await window.AMPChat.fetchInbox(ampPublicClient,ampUser,"visitor");
+            if(!ampUser||ampUser.id!==owner||state.view!=="inbox")return;
+            var signature=JSON.stringify(rows), changed=signature!==inboxSignature||!!inboxError;
+            inboxRows=rows;inboxSignature=signature;inboxError="";
+            if(changed||!quiet||!$("#ampInboxList")||$("#ampInboxList").querySelector(".amp-chat-loading"))renderInbox();
+          } catch(error) {
+            if(!ampUser||ampUser.id!==owner||state.view!=="inbox")return;
+            console.warn("AMP inbox",error);inboxError=window.AMPChat.errorText(error);renderInbox();
+          } finally {
+            inboxLoading=false;
+            if(state.view==="inbox"&&ampUser?.id===owner&&$("#ampInboxNote")) {
+              $("#ampInboxNote").textContent=inboxError||"Automatically refreshed while this inbox is open.";
+              if($("#ampInboxList")?.querySelector(".amp-chat-loading"))paintInboxList();
+            }
           }
         }
+        setInterval(()=>{if(!document.hidden&&state.view==="inbox"&&ampUser)loadInbox(true);},7000);
 
         /* ---------- Toast ---------- */
         var toastEl = $("#toast"),
@@ -2280,7 +2321,7 @@ var VISITOR_DASHBOARD =
             state.q = "";
             $("#topQ").value = "";
             $("#sideQ").value = "";
-            loadInbox();
+            openInbox(true);
             closeSidebar();
             return;
           }
@@ -2567,6 +2608,7 @@ var VISITOR_DASHBOARD =
         // Minnesota view is independent of the visitor's saved geolocation.
         function update(scrollTop) {
           if (state.view === "inbox") { renderInbox(); return; }
+          $("#marketplacePagination").classList.remove("hidden");
           $("#directory").classList.remove("hidden");
           var out = filtered(),
             grid = $("#grid");
@@ -2862,6 +2904,13 @@ var VISITOR_DASHBOARD =
             toast("Seller contact is unavailable for this listing. Please try another listing.");
             return;
           }
+          if (!ampUser) {
+            var itemId=current.dbId;
+            closeDlg($("#dlg-detail"));
+            requireMessageLogin({item:itemId});
+            toast("Sign in to message the seller and receive replies in your inbox.");
+            return;
+          }
           if (ampUser && ampUser.id === current.sellerId) {
             toast("You cannot send an inquiry to your own listing.");
             return;
@@ -2879,11 +2928,13 @@ var VISITOR_DASHBOARD =
         $("#inquiryForm").addEventListener("submit", async function (e) {
           e.preventDefault();
           var name = $("#inqName").value.trim();
-          var email = $("#inqEmail").value.replace(/\\s+/g, "").trim().toLowerCase();
+          var email = $("#inqEmail").value.trim().toLowerCase();
           var phone = $("#inqPhone").value.trim();
           var message = $("#inqMessage").value.trim();
           var errorBox = $("#inqError");
           errorBox.classList.add("hidden");
+          if (!ampUser) {closeDlg($("#dlg-inquiry"));requireMessageLogin({item:current?.dbId});return;}
+          if ($("#inqSubmit").disabled) return;
           if (!current || !current.dbId || !current.sellerId) {
             errorBox.textContent = "This listing is no longer available for inquiries.";
             errorBox.classList.remove("hidden");
@@ -2901,14 +2952,9 @@ var VISITOR_DASHBOARD =
             $("#inqEmail").focus();
             return;
           }
-          if (!email && !phone) {
-            errorBox.textContent = "Please provide an email address or phone number so the seller can contact you.";
-            errorBox.classList.remove("hidden");
-            $("#inqEmail").focus();
-            return;
-          }
-          if (message.length < 5) {
-            errorBox.textContent = "Please enter a message of at least 5 characters.";
+          // Contact details are optional when the signed-in visitor has an AMP inbox.
+          if (message.length < 5 || message.length > 4000) {
+            errorBox.textContent = "Please enter a message between 5 and 4,000 characters.";
             errorBox.classList.remove("hidden");
             $("#inqMessage").focus();
             return;
@@ -2925,7 +2971,7 @@ var VISITOR_DASHBOARD =
             var payload = {
               item_id: current.dbId,
               seller_id: current.sellerId,
-              customer_id: ampUser ? ampUser.id : null,
+              customer_id: ampUser.id,
               customer_name: name,
               customer_email: email || null,
               customer_phone: phone || null,
@@ -2934,9 +2980,11 @@ var VISITOR_DASHBOARD =
             };
             var response = await ampPublicClient.from("inquiries").insert(payload);
             if (response.error) throw response.error;
+            var sentItem = payload.item_id;
             closeDlg($("#dlg-inquiry"));
-            toast("Your inquiry has been sent to the seller");
-            await saveMarketplaceVisitor(ampUser, "inquiry:" + current.dbId);
+            toast("Message sent. You'll receive the seller's reply in your inbox.");
+            openInbox(false);
+            void saveMarketplaceVisitor(ampUser, "inquiry:" + sentItem);
           } catch (error) {
             console.error("Inquiry submission failed:", error);
             var msg = String(error && error.message || "");
@@ -3169,11 +3217,14 @@ var VISITOR_DASHBOARD =
         } else {
           loadApprovedListings();
           // Ask once on the first visit; geolocation itself only runs after consent.
-          if (!requestVisitorLogin) setTimeout(function () { openDlg("loc"); }, 500);
+          if (!requestVisitorLogin && !params.get("inbox") && !params.get("item")) setTimeout(function () { if(state.view!=="inbox"&&!document.querySelector("dialog[open]"))openDlg("loc"); }, 500);
         }
-        refreshAuth();
+        refreshAuth().then(function(){
+          if (params.get("inbox")==="1") openInbox(true);
+          if (state.view==="inbox"&&ampUser)loadInbox(false);
+        });
       })();
     </script>
-    <script defer src="./amp-support-chatbot.js"></script>
+    <script defer src="./amp-support-chatbot.js?v=2"></script>
   </body>
 </html>

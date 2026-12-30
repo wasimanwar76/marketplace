@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Seller Dashboard | Africa Market Place</title>
-    <link rel="icon" type="image/png" href="./AMP-logo-icon.png" />
+    <link rel="icon" type="image/webp" href="./AMP-logo-icon.webp" />
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="./block.js"></script>
     <script>
@@ -736,8 +736,8 @@
         }
       }
     </style>
-  <link rel="stylesheet" href="amp-messaging.css">
-<script src="amp-messaging.js"></script>
+  <link rel="stylesheet" href="amp-messaging.css?v=3">
+<script src="amp-messaging.js?v=3"></script>
 </head>
   <body class="bg-[#f5f6f8]">
     <div id="authGate" role="status" aria-live="polite">
@@ -786,7 +786,7 @@
     >
       <div class="flex items-center justify-between px-2 mb-8">
         <a href="#" class="display text-[17px] font-extrabold tracking-tight"
-          ><img src="./AMP-logo-navbar-compact.png" alt="Africa Market Place" width="195" height="44" class="block w-[184px] h-auto max-h-12 object-contain object-left" /></a
+          ><img src="./AMP-logo-navbar-compact.webp" alt="Africa Market Place" width="195" height="44" class="block w-[184px] h-auto max-h-12 object-contain object-left" /></a
         ><button
           id="closeNav"
           class="lg:hidden rounded-lg p-2 hover:bg-gray-100"
@@ -1147,7 +1147,7 @@
         </section>
         <section id="page-customers" class="page hidden fade">
           <div class="mb-6">
-            <h2 class="display text-2xl font-extrabold">Customer enquiries</h2>
+            <h2 class="display text-2xl font-extrabold">Customer inbox</h2>
             <p class="mt-1 text-sm text-gray-500">
               Review prospective buyers and their messages about your listings.
             </p>
@@ -1172,7 +1172,7 @@
               </p>
             </div>
             <div class="card p-4">
-              <p class="text-xs text-gray-500">Replied this week</p>
+              <p class="text-xs text-gray-500">Awaiting buyer reply</p>
               <p
                 id="customerRepliedStat"
                 class="display mt-2 text-2xl font-extrabold"
@@ -1189,11 +1189,12 @@
               <input
                 id="customerSearch"
                 type="search"
-                placeholder="Search customers…"
+                placeholder="Search buyers, products or messages…"
                 aria-label="Search customers"
                 class="rounded-lg border border-gray-200 px-3 py-2 text-sm"
               />
             </div>
+            <div class="flex items-center justify-between gap-3 border-t border-gray-100 px-4 py-2"><p id="sellerInboxNote" class="amp-inbox-note" role="status">Messages from your listings</p><button id="sellerInboxRefresh" type="button" class="amp-outline">Refresh inbox</button></div>
             <div id="customerTable"></div>
           </div>
           <p class="mt-3 text-xs text-gray-400">
@@ -2284,10 +2285,10 @@
         <div class="flex items-start justify-between">
           <div>
             <h2 id="customerHeading" class="display text-xl font-bold">
-              Customer details
+              Customer conversation
             </h2>
             <p class="mt-1 text-sm text-gray-500">
-              Read buyer inquiries associated with your seller account.
+              Read the buyer’s messages and reply directly from your inbox.
             </p>
           </div>
           <button
@@ -2399,7 +2400,7 @@
               type="button"
               class="font-semibold text-red-700 underline"
             >
-              Start a new checkout
+              Retry checkout safely
             </button>
           </div>
           <p id="paypalPendingNote" class="mt-2" aria-live="polite"></p>
@@ -2631,8 +2632,8 @@
           gate.remove();
           window.ampMembership?.init();
         } catch (e) {
-          document.getElementById("authGateText").textContent =
-            "Session check failed. Redirecting to login…";
+          const authGateText = document.getElementById("authGateText");
+          if(authGateText)authGateText.textContent="Session check failed. Redirecting to login…";
           window.setTimeout(
             () => window.location.replace("index.html?login=required"),
             500,
@@ -2771,16 +2772,8 @@
         ).length;
         const total = listings.length;
         const inquiries = customers.length;
-        const awaiting = customers.filter((c) =>
-          ["new", "read"].includes(
-            String(c.raw?.status || "new").toLowerCase(),
-          ),
-        ).length;
-        const replied = customers.filter((c) =>
-          ["replied", "closed"].includes(
-            String(c.raw?.status || "").toLowerCase(),
-          ),
-        ).length;
+        const awaiting = customers.filter(c=>c.raw?.customer_id && c.raw?.latest_sender_id!==ampCurrentUser?.id).length;
+        const replied = customers.filter(c=>c.raw?.customer_id && c.raw?.latest_sender_id===ampCurrentUser?.id).length;
         const set = (id, value) => {
           const el = document.getElementById(id);
           if (el) el.textContent = String(value);
@@ -3397,104 +3390,45 @@
         $("#productPreviewDialog").showModal();
       }
 
+      let sellerInboxLoading=false, sellerInboxSignature="", sellerInboxError="";
       function renderCustomers() {
-        const q = ($("#customerSearch")?.value || "").toLowerCase();
-        const rows = customers.filter((c) =>
-          (
-            c.name +
-            " " +
-            c.listing +
-            " " +
-            c.email +
-            " " +
-            c.message +
-            " " +
-            (c.raw?.customer_id || "") +
-            " " +
-            (c.raw?.item_id || "")
-          )
-            .toLowerCase()
-            .includes(q),
-        );
-        $("#customerTable").innerHTML = rows.length
-          ? `<div class="table-wrap"><table class="w-full min-w-[760px] text-left"><thead class="bg-gray-50 text-[10px] uppercase tracking-wider text-gray-400"><tr><th class="px-5 py-3">Customer</th><th class="px-4 py-3">Product they asked about</th><th class="px-4 py-3">Customer's question</th><th class="px-4 py-3">Received</th><th class="px-5 py-3 text-right">Details</th></tr></thead><tbody class="divide-y divide-gray-100">${rows.map((c) => `<tr class="hover:bg-gray-50"><td class="px-5 py-4"><div class="flex items-center gap-3"><span class="grid h-9 w-9 place-items-center rounded-full bg-blue-50 text-xs font-bold text-blue-700">${moneySafe(c.initials)}</span><div><p class="text-xs font-bold">${moneySafe(c.name)}</p><p class="mt-1 text-[10px] text-gray-400">${moneySafe(c.email || "No email provided")}</p></div></div></td><td class="px-4 py-4 text-xs"><p>${moneySafe(c.listing)}</p><p class="mt-1 text-[10px] text-gray-400">Enquiry #${moneySafe(String(c.id).slice(0, 8).toUpperCase())}</p><button type="button" data-view-product="${moneySafe(c.raw?.item_id || "")}" class="mt-2 inline-flex items-center rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-[11px] font-bold text-red-700 hover:bg-red-100" ${c.raw?.item_id ? "" : "disabled"}>Show product</button></td><td class="max-w-xs px-4 py-4 text-xs leading-5 text-gray-500">${moneySafe(c.message)}</td><td class="px-4 py-4 text-xs text-gray-500">${moneySafe(c.time)}</td><td class="px-5 py-4 text-right"><button data-customer="${moneySafe(c.id)}" class="rounded-lg bg-brand-600 px-3 py-2 text-xs font-semibold text-white hover:bg-brand-700">Open chat</button></td></tr>`).join("")}</tbody></table></div>`
-          : '<div class="p-10 text-center text-sm text-gray-500">No customer inquiries found. New buyer inquiries will appear here.</div>';
-        const badge = $("#inquiryNavCount");
-        if (badge) badge.textContent = String(customers.length);
-        const stats =
-          $("#page-customers .grid")?.querySelectorAll(".display") || [];
-        if (stats[0]) stats[0].textContent = customers.length;
-        if (stats[1])
-          stats[1].textContent = customers.filter((c) =>
-            ["new", "read"].includes(
-              String(c.raw?.status || "new").toLowerCase(),
-            ),
-          ).length;
-        if (stats[2])
-          stats[2].textContent = customers.filter((c) =>
-            ["replied", "closed"].includes(
-              String(c.raw?.status || "").toLowerCase(),
-            ),
-          ).length;
+        const host=$("#customerTable");
+        if (!ampCurrentUser || !window.AMPChat) {host.textContent="Message service unavailable. Please refresh the page.";return;}
+        if (sellerInboxError && !customers.length) {
+          host.innerHTML='<div class="amp-inbox-empty"><strong>Inbox unavailable</strong><p>'+moneySafe(sellerInboxError)+'</p><button id="retryCustomers" class="amp-primary" type="button">Try again</button></div>';
+          $("#retryCustomers").addEventListener("click",()=>loadCustomers(false));return;
+        }
+        window.AMPChat.renderCards(host,customers.map(c=>c.raw),ampCurrentUser,"seller",$("#customerSearch")?.value||"");
+        const badge=$("#inquiryNavCount");if(badge)badge.textContent=String(customers.length);
       }
-      async function loadCustomers() {
-        if (!ampCurrentUser) return;
-        $("#customerTable").innerHTML =
-          '<div class="p-10 text-center text-sm text-gray-500"><span class="dashboard-action-spinner" aria-hidden="true"></span> Loading buyer inquiries…</div>';
+      async function loadCustomers(quiet=false) {
+        if(!ampCurrentUser||sellerInboxLoading)return;
+        if(!window.AMPChat){$("#customerTable").textContent="Messaging script is missing. Please refresh the page.";return;}
+        const account=ampCurrentUser.id;sellerInboxLoading=true;
+        $("#sellerInboxNote").textContent="Refreshing conversations…";
+        if(!quiet&&!customers.length)$("#customerTable").innerHTML='<div class="amp-chat-loading"><i></i> Loading buyer messages…</div>';
         try {
-          const { data, error } = await ampAuth
-            .from("inquiries")
-            .select(
-              "id,item_id,seller_id,customer_id,customer_name,customer_email,customer_phone,message,status,created_at",
-            )
-            .eq("seller_id", ampCurrentUser.id)
-            .order("created_at", { ascending: false });
-          if (error) throw error;
-          customers = (data || []).map((row) => {
-            const listing = listings.find(
-              (x) => String(x.id) === String(row.item_id),
-            );
-            const name = row.customer_name || "Marketplace buyer";
-            return {
-              id: row.id,
-              name,
-              email: row.customer_email || "",
-              phone: row.customer_phone || "",
-              listing: listing?.title || "Listing",
-              message: row.message || "",
-              time: row.created_at
-                ? new Date(row.created_at).toLocaleString()
-                : "Recently",
-              initials: name
-                .split(/\s+/)
-                .slice(0, 2)
-                .map((x) => x[0])
-                .join("")
-                .toUpperCase(),
-              raw: row,
-            };
+          const data=await window.AMPChat.fetchInbox(ampAuth,ampCurrentUser,"seller");
+          if(ampCurrentUser?.id!==account)return;
+          const signature=JSON.stringify(data),changed=signature!==sellerInboxSignature||!!sellerInboxError;
+          sellerInboxError="";sellerInboxSignature=signature;
+          customers=data.map(row=>{
+            const listing=listings.find(x=>String(x.id)===String(row.item_id));
+            if(row.product_title==="Listing unavailable"&&listing?.title)row.product_title=listing.title;
+            const name=row.customer_name||"Marketplace buyer";
+            return {id:row.id,name,email:row.customer_email||"",phone:row.customer_phone||"",listing:row.product_title,message:row.latest_body,time:window.AMPChat.date(row.last_message_at),initials:name.slice(0,2).toUpperCase(),raw:row};
           });
-          renderCustomers();
-          renderDashboardMetrics();
-        } catch (error) {
-          console.error("Could not load buyer inquiries:", error);
-          customers = [];
-          $("#customerTable").innerHTML =
-            `<div class="p-8 text-center"><p class="font-semibold text-gray-800">Buyer inquiries are temporarily unavailable</p><p class="mt-2 text-sm text-gray-500">${moneySafe(friendlyError(error, "Please refresh and try again. If the problem continues, contact support."))}</p><button id="retryCustomers" class="mt-4 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white">Try again</button></div>`;
-          $("#retryCustomers")?.addEventListener("click", loadCustomers, {
-            once: true,
-          });
-          renderCustomers();
-          renderDashboardMetrics();
-          notify(
-            friendlyError(
-              error,
-              "Buyer inquiries are temporarily unavailable. Please try again.",
-            ),
-            "error",
-          );
+          if(changed||!quiet||$("#customerTable").querySelector(".amp-chat-loading")){renderCustomers();renderDashboardMetrics();}
+        } catch(error) {
+          console.warn("AMP seller inbox",error);sellerInboxError=window.AMPChat.errorText(error);
+          if(!customers.length)renderCustomers();
+        } finally {
+          sellerInboxLoading=false;$("#sellerInboxNote").textContent=sellerInboxError||"Automatically refreshed while this inbox is open.";
         }
       }
+      $("#sellerInboxRefresh").addEventListener("click",()=>loadCustomers(false));
+      setInterval(()=>{if(!document.hidden&&ampCurrentUser&&!$("#page-customers").classList.contains("hidden"))loadCustomers(true);},7000);
+      $("#customerDialog").addEventListener("close",()=>{const host=$("#conversationThread");if(host)window.AMPChat?.unmount(host);loadCustomers(true);});
       function go(page) {
         $$(".page").forEach((p) => p.classList.add("hidden"));
         $("#page-" + page)?.classList.remove("hidden");
@@ -3608,52 +3542,13 @@
         $("#editDialog").showModal();
       }
       async function openCustomer(id) {
-        const c = customers.find((a) => String(a.id) === String(id));
-        if (
-          !c ||
-          !ampCurrentUser ||
-          String(c.raw?.seller_id) !== String(ampCurrentUser.id)
-        )
-          return;
-        activeInquiry = c;
-        $("#customerHeading").textContent = "Enquiry from " + c.name;
-        $("#customerDetail").innerHTML =
-          `<div class="rounded-xl bg-gray-50 p-4"><div class="flex flex-wrap items-start justify-between gap-3"><div><p class="text-sm font-bold text-gray-900">${moneySafe(c.name)}</p><p class="mt-1 text-xs text-gray-500">${moneySafe(c.email || "No email")} · ${moneySafe(c.phone || "No phone")}</p></div><span class="rounded-full bg-blue-50 px-3 py-1 text-[10px] font-bold uppercase text-blue-700">Buyer inquiry</span></div><p class="mt-3 text-xs font-semibold text-gray-700">Listing: ${moneySafe(c.listing)}</p><p class="mt-1 text-[11px] text-gray-500">Enquiry reference: ${moneySafe(String(c.id).slice(0, 8).toUpperCase())}</p><p class="mt-1 text-[11px] text-gray-400">Received: ${moneySafe(c.time)}</p></div><div class="mt-5"><div class="mb-3 flex items-center justify-between"><h3 class="text-sm font-bold text-gray-900">Complete message history</h3><span class="text-[11px] text-gray-400">Messages about this product</span></div><div id="conversationThread" class="max-h-[55dvh] min-h-[180px] space-y-3 overflow-y-auto rounded-xl border border-gray-100 bg-gray-50 p-3"><div class="py-8 text-center text-xs text-gray-500">Loading messages…</div></div></div>`;
-        $("#customerDialog").showModal();
-        window.AMPChat.mount(ampAuth, ampCurrentUser, c.raw, $("#conversationThread"));
-        $("#conversationThread").className = "";
-      }
-      async function loadConversation(c) {
-        const thread = $("#conversationThread");
-        if (!thread) return;
-        try {
-          const { data, error } = await ampAuth
-            .from("inquiry_messages")
-            .select("id,inquiry_id,sender_id,body,created_at")
-            .eq("inquiry_id", c.id)
-            .order("created_at", { ascending: true });
-          if (error) throw error;
-          const all = [
-            {
-              id: "original",
-              sender_id: c.raw.customer_id,
-              body: c.message,
-              created_at: c.raw.created_at,
-              original: true,
-            },
-            ...(data || []),
-          ];
-          thread.innerHTML = all
-            .map((msg) => {
-              const mine = msg.sender_id === ampCurrentUser.id;
-              return `<div class="flex ${mine ? "justify-end" : "justify-start"}"><div class="max-w-[88%] rounded-2xl ${mine ? "bg-red-600 text-white rounded-br-md" : "bg-white border border-gray-200 text-gray-800 rounded-bl-md"} px-3 py-2.5 shadow-sm"><p class="mb-1 text-[10px] font-bold ${mine ? "text-red-100" : "text-gray-400"}">${mine ? "You · Seller" : msg.original ? moneySafe(c.name) + " · Original inquiry" : "Buyer"}</p><p class="whitespace-pre-wrap break-words text-sm leading-6">${moneySafe(msg.body || "")}</p><p class="mt-1 text-right text-[10px] ${mine ? "text-red-100" : "text-gray-400"}">${msg.created_at ? new Date(msg.created_at).toLocaleString() : ""}</p></div></div>`;
-            })
-            .join("");
-          thread.scrollTop = thread.scrollHeight;
-        } catch (error) {
-          console.error("Could not load conversation:", error);
-          thread.innerHTML = `<div class="p-5 text-center"><p class="text-sm font-semibold text-gray-800">This conversation couldn't be loaded</p><p class="mt-2 text-xs leading-5 text-gray-500">${moneySafe(friendlyError(error, "Please try again in a moment."))}</p></div>`;
-        }
+        const c=customers.find(a=>String(a.id)===String(id));
+        if(!c||!ampCurrentUser||String(c.raw?.seller_id)!==String(ampCurrentUser.id))return;
+        activeInquiry=c;
+        $("#customerHeading").textContent="Conversation with "+c.name;
+        $("#customerDetail").innerHTML='<div class="rounded-xl bg-gray-50 p-3 mb-3"><p class="text-sm font-bold text-gray-800">'+moneySafe(c.listing)+'</p><p class="mt-1 text-xs text-gray-500">'+moneySafe([c.email,c.phone].filter(Boolean).join(" · ")||"Contact through AMP")+'</p></div><div id="conversationThread"></div>';
+        if(!$("#customerDialog").open)$("#customerDialog").showModal();
+        window.AMPChat.mount(ampAuth,ampCurrentUser,c.raw,$("#conversationThread"),{onChange:()=>loadCustomers(true)});
       }
       document.addEventListener("click", async (e) => {
         let b = e.target.closest("button");
@@ -4529,13 +4424,15 @@
           60: { title: "Minnesota Africa Market Place", amount: 60 },
         };
         let current = null;
-        let paypalLoadPromise = null;
+        let checkoutRef = "";
+        let confirmedPendingCheckout = null;
+        let checkoutSyncWarning = "";
         let initialized = false;
         let lastError = "";
         let checking = false;
         let busyCheckout = false;
         let lastSelected = null;
-        let lastCheckoutAttempt = null;
+        let requestCache = new Map();
         let membershipState = "unknown"; // unknown, active, inactive, error
         const validDate = (value) =>
           value && Number.isFinite(new Date(value).getTime());
@@ -4629,13 +4526,13 @@
           defaultText = "Something went wrong. Please try again.",
         ) {
           const raw = String(error?.message || error || "");
-          const lower = raw.toLowerCase();
+          const lower = (String(error?.httpStatus||"")+" "+raw).toLowerCase();
           if (
             /failed to fetch|networkerror|load failed|cors|network request failed/.test(
               lower,
             )
           )
-            return "Cannot connect to the PayPal verification function. The verification service could not be reached. Deploy the updated swift-function with wildcard CORS, check the Edge Function logs, and confirm the function is accessible. A Supabase gateway rejection (such as JWT verification) can also look like a CORS error.";
+            return "Unable to connect to the payment service. Please try again; if it continues, ask AMP support to check the Edge Function deployment and CORS.";
           if (
             /401|invalid or expired session|sign in required|unauthorized|jwt/.test(
               lower,
@@ -4776,7 +4673,7 @@
           if (!(target instanceof Element)) return;
           if (
             target.closest(
-              "#subscriptionDialog, #memberWelcomeDialog, #mobileMoneyPanel, #mmPaymentDialog, #mmReload, #mmRecords, #authGate, #dashboardActionLoader, #logoutButton",
+              "#subscriptionDialog, #memberWelcomeDialog, #mobileMoneyPanel, #mmPaymentDialog, #mmReload, #mmRecords, #authGate, #dashboardActionLoader, #logoutButton, #page-customers, #customerDialog, #productPreviewDialog, #openNav, #closeNav, [data-page=customers], [data-goto=customers]",
             )
           )
             return;
@@ -4785,7 +4682,7 @@
           );
           if (!interactive) return;
           if (interactive.closest("#subscriptionDialog, #logoutButton")) return;
-          // Opening My Subscription is allowed; all other sidebar destinations are restricted.
+          // Subscription management and existing customer conversations remain accessible.
           if (
             interactive.matches(
               '[data-page="subscription"], [data-goto="subscription"], #subscriptionChange, #subscriptionRetry',
@@ -4815,7 +4712,7 @@
             );
           } else {
             message(
-              "An active annual membership is required for seller features. Open My Subscription to review PayPal or Mobile Money payment options.",
+              "An active annual membership is required to publish and manage listings. Open My Subscription to review PayPal or Mobile Money payment options.",
               "warning",
             );
           }
@@ -4823,7 +4720,7 @@
         }
         function guardSellerSubmit(event) {
           if (!initialized || membershipState === "active") return;
-          if (event.target?.closest?.("#subscriptionDialog, #mobileMoneyPanel"))
+          if (event.target?.closest?.("#subscriptionDialog, #mobileMoneyPanel, #customerDialog"))
             return;
           event.preventDefault();
           event.stopImmediatePropagation();
@@ -4840,7 +4737,7 @@
           if (
             !(target instanceof Element) ||
             target.closest(
-              "#subscriptionDialog, #mobileMoneyPanel, #mmPaymentDialog, #mmReload, #mmRecords, #logoutButton",
+              "#subscriptionDialog, #mobileMoneyPanel, #mmPaymentDialog, #mmReload, #mmRecords, #logoutButton, #page-customers, #customerDialog, #productPreviewDialog, #openNav, #closeNav, [data-page=customers], [data-goto=customers]",
             )
           )
             return;
@@ -4988,48 +4885,30 @@
           if (details && !restoreDisplayedMembership())
             details.textContent = "Checking membership status…";
           try {
-            const { data: sessionData, error: sessionError } =
-              await ampAuth.auth.getSession();
-            if (sessionError) throw sessionError;
-            const token = sessionData?.session?.access_token;
-            if (!token)
-              throw new Error("Sign in required. Your session has expired.");
-            let savedId = "";
-            try {
-              savedId =
-                localStorage.getItem(
-                  `amp_last_paypal_subscription_${account.id}`,
-                ) || "";
-            } catch (_) {}
-            const pendingId =
-              sessionStorage.getItem("amp_pending_paypal_subscription") || "";
-            const candidate = /^I-[A-Za-z0-9]+$/.test(pendingId)
-              ? pendingId
-              : savedId;
-            const response = await fetch(config.verifyEndpoint, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${token}`,
-                apikey: AMP_SUPABASE_KEY,
-              },
-              body: JSON.stringify({
-                action: "get_membership",
-                subscription_id: candidate,
-              }),
-            });
-            const payload = await response.json().catch(() => ({}));
-            if (
-              !response.ok ||
-              payload.ok !== true ||
-              !("membership" in payload)
-            ) {
-              throw new Error(
-                payload.error ||
-                  `Membership status endpoint unavailable (HTTP ${response.status}). Deploy the updated swift-function-membership-fixed.ts.`,
-              );
-            }
+            let savedId="";
+            try{savedId=localStorage.getItem("amp_last_paypal_subscription_"+account.id)||"";}catch(_){}
+            const pendingId=pendingGet("amp_pending_paypal_subscription");
+            const candidate=/^I-[A-Za-z0-9]+$/.test(pendingId)?pendingId:/^I-[A-Za-z0-9]+$/.test(savedId)?savedId:"";
+            const payload=await edgeRequest({action:"get_membership",subscription_id:candidate},"membership status");
+            if(payload.ok!==true||!("membership" in payload))throw new Error("Payment service does not support get_membership or returned an unexpected response.");
             current = payload.membership;
+            checkoutSyncWarning=String(payload.sync_warning||"");
+            if(Object.hasOwn(payload,"pending_checkout")) {
+              confirmedPendingCheckout=payload.pending_checkout||null;
+              const pending=confirmedPendingCheckout;
+              if(!pending){ clearPendingApproval(); }
+              else {
+                pendingRemove("amp_pending_paypal_approval_url");
+                pendingRemove("amp_pending_paypal_subscription");
+                pendingRemove("amp_pending_paypal_plan");
+                if(/^I-[A-Za-z0-9]+$/.test(String(pending.subscription_id||"")))pendingSet("amp_pending_paypal_subscription",pending.subscription_id);
+                if(["20","60"].includes(String(pending.plan_code)))pendingSet("amp_pending_paypal_plan",String(pending.plan_code));
+                if(pending.state==="pending"&&pending.approve_url) {
+                  try{pendingSet("amp_pending_paypal_approval_url",approvalURL(pending.approve_url).href);}catch(_){}
+                }
+                updatePendingApprovalUI();
+              }
+            }
             renderDetails(current);
             if (current) storeDisplayedMembership(current);
             else {
@@ -5061,11 +4940,9 @@
               }
               if (activeServer && current?.paypal_subscription_id)
                 showWelcomeForActive(current);
-            } else if (current?.status === "pending") {
-              message(
-                "PayPal approval or membership activation is still pending. Check membership again if you have just completed checkout.",
-                "warning",
-              );
+            } else if (confirmedPendingCheckout || current?.status === "pending" || checkoutSyncWarning) {
+              const pending=readPendingApproval();
+              message(checkoutSyncWarning || (pending ? "Your previous PayPal approval is ready to resume from the payment dialog." : confirmedPendingCheckout?.state==="creating" ? "An earlier checkout is being recovered. Select the same plan and continue safely." : "Payment approval or membership activation is pending. Check membership before starting another payment."),"warning");
               // Membership refresh is informational; the seller chooses when to open PayPal plans.
             } else {
               message(
@@ -5080,6 +4957,7 @@
           } catch (error) {
             // Never unlock dashboard based on localStorage or the PayPal return URL.
             current = null;
+            reportCheckout(error,"membership status");
             lastError = humanError(error, "Could not check membership status.");
             const mobile = approvedMobile();
             if (mobile) {
@@ -5103,300 +4981,117 @@
             checking = false;
           }
         }
-        // Diagnostics contain no PayPal credentials or buyer payment details.
-        function paypalDiagnostic(error, phase = "checkout") {
-          const raw = [
-            error?.name,
-            error?.message,
-            error?.details?.[0]?.issue,
-            error?.details?.[0]?.description,
-          ]
-            .filter(Boolean)
-            .join(" | ");
-          const lower = raw.toLowerCase();
-          const debugId =
-            error?.debug_id ||
-            error?.debugId ||
-            (raw.match(/debug[_ -]?id[=: ]+([a-z0-9-]+)/i) || [])[1] ||
-            "";
-          const hint = /seller|merchant|same.account|self.purchase/.test(lower)
-            ? "You cannot buy your own plan. Sign into PayPal with a DIFFERENT PayPal buyer account."
-            : /funding|instrument|payer|declin|eligib|payment method/.test(
-                  lower,
-                )
-              ? "Try another PayPal buyer account with an eligible test funding method."
-              : /plan|resource_not_found|invalid_request|not_authorized/.test(
-                    lower,
-                  )
-                ? "Check the active Live plan and that it belongs to the REST app used by your Client ID."
-                : "PayPal could not open the buyer approval page. Try a new PayPal buyer in a private window, allow PayPal popups/cookies, and inspect the first failed PayPal Network request for a debug_id. This may be a PayPal-side failure.";
-          console.error(`[AMP PayPal ${phase}]`, error);
-          console.info("[AMP PayPal checkout context]", {
-            phase,
-            plan: lastCheckoutAttempt?.plan,
-            planId: lastCheckoutAttempt?.planId,
-            paypalSdkAvailable: Boolean(window.paypal?.Buttons),
-            live: config.paypalEnvironment === "live",
-            time: new Date().toISOString(),
-          });
-          const diagnostic = el("paypalDiagnosticHint");
-          if (diagnostic)
-            diagnostic.textContent = `Checkout phase: ${phase}. ${debugId ? "PayPal reference: " + debugId + ". " : ""}Open F12 → Network (Preserve log), retry checkout, and check the first failed PayPal request. Don't share cookies or authorization headers.`;
-          return `PayPal ${phase} failed. ${hint}${debugId ? " Reference: " + debugId + "." : ""} No membership has been activated by this checkout.`;
+        function pendingKey(name) {
+          const account=user();
+          return account ? name+"_"+account.id : null;
         }
-        function loadPaypal() {
-          if (config.paypalEnvironment !== "live")
-            return Promise.reject(
-              new Error("Secure checkout requires PayPal Live configuration."),
-            );
-          if (window.paypal?.Buttons) return Promise.resolve();
-          if (paypalLoadPromise) return paypalLoadPromise;
-          if (
-            !config.paypalClientId ||
-            /^REPLACE_|^YOUR_/.test(config.paypalClientId)
-          )
-            return Promise.reject(
-              new Error(
-                "Secure checkout is temporarily unavailable. Please contact support.",
-              ),
-            );
-          paypalLoadPromise = new Promise((resolve, reject) => {
-            const sdk = document.createElement("script");
-            sdk.id = "amp-paypal-sdk";
-            sdk.src =
-              "https://www.paypal.com/sdk/js?components=buttons&client-id=" +
-              encodeURIComponent(config.paypalClientId) +
-              "&vault=true&intent=subscription&currency=USD&debug=false";
-            sdk.onload = () =>
-              window.paypal?.Buttons
-                ? resolve()
-                : reject(
-                    new Error(
-                      "The payment provider could not initialize checkout.",
-                    ),
-                  );
-            sdk.onerror = () =>
-              reject(
-                new Error(
-                  "Unable to load PayPal checkout. Check network, browser extensions, and your PayPal Client ID.",
-                ),
-              );
-            document.head.append(sdk);
-          }).catch((error) => {
-            paypalLoadPromise = null;
-            throw error;
-          });
-          return paypalLoadPromise;
+        function pendingGet(name) {
+          try { const key=pendingKey(name); return key ? sessionStorage.getItem(key)||"" : ""; } catch (_) { return ""; }
         }
-        // Confirm the plan with PayPal's Live REST API through the authenticated Edge Function
-        // before starting checkout. The browser never receives PayPal's Client Secret.
-        async function checkPaypalPlan(code, planId) {
-          const { data, error } = await ampAuth.auth.getSession();
-          if (error) throw error;
-          const token = data?.session?.access_token;
-          if (!token) throw new Error("Session expired. Please sign in again.");
-          let response;
+        function pendingSet(name,value) {
+          try { const key=pendingKey(name); if(key)sessionStorage.setItem(key,value); } catch (_) {}
+        }
+        function pendingRemove(name) {
+          try {const key=pendingKey(name);if(key)sessionStorage.removeItem(key);}catch(_){}
+        }
+        function reportCheckout(error, phase) {
+          const code=String(error?.code||"").slice(0,80), ref=String(error?.debugId||"").slice(0,100);
+          const hint=el("paypalDiagnosticHint");
+          if(hint)hint.textContent="Stage: "+phase+(error?.httpStatus?" · HTTP "+error.httpStatus:"")+(code?" · "+code:"")+(ref?" · PayPal reference: "+ref:"");
+          console.warn("[AMP payment]",{phase,status:error?.httpStatus,code,debug_id:ref,message:error?.message});
+        }
+        async function edgeRequest(body,phase) {
+          if(!/^https:\/\//i.test(config.verifyEndpoint||"")) throw new Error("Missing secure payment service configuration.");
+          const {data,error}=await ampAuth.auth.getSession();
+          if(error)throw error;
+          const token=data?.session?.access_token;
+          if(!token)throw new Error("Sign in required. Your session has expired.");
+          const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),35000);
           try {
-            response = await fetch(config.verifyEndpoint, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${token}`,
-                apikey: AMP_SUPABASE_KEY,
-              },
-              body: JSON.stringify({
-                action: "check_plan",
-                plan_code: String(code),
-                plan_id: planId,
-                client_id: config.paypalClientId,
-              }),
-            });
-          } catch (_) {
-            throw new Error(
-              "Cannot contact PayPal plan checker. Deploy the updated swift-function with wildcard CORS and inspect its logs. If Supabase gateway JWT verification is enabled, it may reject the preflight request before your function runs.",
-            );
+            const response=await fetch(config.verifyEndpoint,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token,apikey:AMP_SUPABASE_KEY},body:JSON.stringify(body),signal:controller.signal});
+            let payload;
+            try{payload=await response.json();}catch(_){payload={};}
+            if(!response.ok||payload?.ok===false||payload?.error){
+              const e=new Error(String(payload?.error||payload?.message||("Payment service returned HTTP "+response.status)).slice(0,350));
+              e.httpStatus=response.status;e.code=payload?.code||"";e.debugId=payload?.debug_id||"";throw e;
+            }
+            if(!payload||typeof payload!=="object"||!Object.keys(payload).length){const e=new Error("Payment service returned an invalid response.");e.httpStatus=response.status;throw e;}
+            return payload;
+          } catch(e) {
+            if(controller.signal.aborted){const timed=new Error("Payment service timed out. Check membership before retrying; a checkout may already exist.");timed.code="TIMEOUT";throw timed;}
+            if(e instanceof TypeError){const network=new Error("Failed to fetch Edge Function (network or CORS error).");network.code="NETWORK";throw network;}
+            throw e;
+          } finally{clearTimeout(timer);}
+        }
+        async function checkPaypalPlan(code,planId) {
+          try{
+            const payload=await edgeRequest({action:"check_plan",plan_code:String(code),plan_id:planId,client_id:config.paypalClientId},"plan check");
+            if(payload.ok!==true)throw new Error("Plan checker returned an unexpected response.");
+            const planStatus=String(payload.plan_status||payload.plan?.status||payload.status||"").toUpperCase();
+            if(["INACTIVE","CREATED","EXPIRED"].includes(planStatus))throw new Error("Selected PayPal plan is not active.");
+            if((payload.plan_id||payload.plan?.id)&&(payload.plan_id||payload.plan?.id)!==planId)throw new Error("Payment plan does not match server configuration.");
+            return payload;
+          }catch(e){
+            // Older verifiers may not have check_plan. They must still validate the plan in create_checkout.
+            if(/unsupported.action|unknown.action|invalid.action|not.implemented/i.test(String(e.code)+" "+e.message)&&[400,422,501].includes(e.httpStatus))return null;
+            throw e;
           }
-          const payload = await response.json().catch(() => ({}));
-          if (!response.ok || payload.ok !== true) {
-            const codeText = payload.code ? ` (${payload.code})` : "";
-            throw new Error(
-              (payload.error ||
-                `Plan verification failed: HTTP ${response.status}`) + codeText,
-            );
-          }
-          return payload;
         }
         async function verifyWithServer(subscriptionId) {
-          if (!/^I-[A-Za-z0-9]+$/.test(String(subscriptionId || "")))
-            throw new Error("PayPal did not provide a valid subscription ID.");
-          const endpoint = config.verifyEndpoint;
-          if (!endpoint || !endpoint.startsWith("https://"))
-            throw new Error("Missing secure Supabase Edge Function URL.");
-          const { data, error } = await ampAuth.auth.getSession();
-          if (error) throw error;
-          const token = data?.session?.access_token;
-          if (!token)
-            throw new Error("Sign in required. Your session has expired.");
-          let response;
-          try {
-            response = await fetch(endpoint, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${token}`,
-                apikey: AMP_SUPABASE_KEY,
-              },
-              body: JSON.stringify({ subscription_id: subscriptionId }),
-            });
-          } catch (err) {
-            throw new Error(
-              "Failed to fetch Edge Function (network or CORS error).",
-            );
-          }
-          const type = response.headers.get("content-type") || "";
-          let payload = {};
-          if (type.includes("application/json")) {
-            try {
-              payload = await response.json();
-            } catch (_) {
-              throw new Error("Verification service returned invalid JSON.");
-            }
-          } else {
-            const raw = await response.text().catch(() => "");
-            if (!response.ok)
-              throw new Error(
-                `HTTP ${response.status}: ${raw.slice(0, 140) || "Non-JSON server error"}`,
-              );
-            throw new Error(
-              "Verification service returned a non-JSON response.",
-            );
-          }
-          if (!response.ok) {
-            const detail =
-              payload.error ||
-              payload.message ||
-              payload.msg ||
-              `HTTP ${response.status}`;
-            throw new Error(`HTTP ${response.status}: ${detail}`);
-          }
-          if (!payload.status)
-            throw new Error(
-              "Verification service did not return a subscription status.",
-            );
-          return payload;
+          if(!/^I-[A-Za-z0-9]+$/.test(String(subscriptionId||"")))throw new Error("PayPal did not provide a valid subscription ID.");
+          const payload=await edgeRequest({subscription_id:subscriptionId},"return verification");
+          if(!payload.status)throw new Error("Verification service did not return a subscription status.");
+          return {...payload,status:String(payload.status).toLowerCase()};
+        }
+        function approvalURL(href) {
+          const url=new URL(href);
+          if(url.protocol!=="https:"||!["www.paypal.com","paypal.com"].includes(url.hostname)||url.username||url.password||url.port||!(/^\/webapps\/billing\/subscriptions(?:\/|$)/.test(url.pathname)||/^\/checkoutnow(?:\/|$)/.test(url.pathname)))throw new Error("PayPal approval URL was not recognized.");
+          return url;
+        }
+        function checkoutRequestId(code) {
+          const key="amp_checkout_request_"+String(code);
+          let request=pendingGet(key)||requestCache.get(key);
+          if(!request){request=crypto.randomUUID();pendingSet(key,request);requestCache.set(key,request);}
+          return request;
         }
         // Use PayPal REST server-created subscriptions, which open the official
         // PayPal approval page in the same tab instead of a fragile SDK popup.
-        async function startRedirectCheckout(code, planId) {
-          const { data, error } = await ampAuth.auth.getSession();
-          if (error) throw error;
-          const token = data?.session?.access_token;
-          if (!token)
-            throw new Error("Your login expired. Please sign in again.");
-          const returnURL = new URL(window.location.href);
-          for (const key of [
-            "amp_checkout",
-            "subscription_id",
-            "ba_token",
-            "token",
-          ])
-            returnURL.searchParams.delete(key);
-          const response = await fetch(config.verifyEndpoint, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${token}`,
-              apikey: AMP_SUPABASE_KEY,
-            },
-            body: JSON.stringify({
-              action: "create_checkout",
-              plan_code: code,
-              return_url: returnURL.toString(),
-            }),
-          });
-          const payload = await response.json().catch(() => ({}));
-          if (!response.ok || !payload.ok) {
-            const ref = payload.debug_id
-              ? ` PayPal reference: ${payload.debug_id}.`
-              : "";
-            throw new Error(
-              (payload.error ||
-                `Checkout initialization failed (HTTP ${response.status}).`) +
-                ref +
-                (payload.code ? ` (${payload.code})` : ""),
-            );
-          }
-          if (!/^I-[A-Za-z0-9]+$/.test(payload.subscription_id || ""))
-            throw new Error("PayPal did not return a subscription ID.");
-          const approval = new URL(payload.approve_url);
-          if (
-            !["www.paypal.com"].includes(approval.hostname) ||
-            approval.protocol !== "https:"
-          )
-            throw new Error("PayPal approval URL was not recognized.");
-          sessionStorage.setItem(
-            "amp_pending_paypal_subscription",
-            payload.subscription_id,
-          );
-          try {
-            const account = user();
-            if (account)
-              localStorage.setItem(
-                `amp_last_paypal_subscription_${account.id}`,
-                payload.subscription_id,
-              );
-          } catch (_) {}
-          sessionStorage.setItem("amp_pending_paypal_plan", code);
-          sessionStorage.setItem(
-            "amp_pending_paypal_approval_url",
-            approval.href,
-          );
+        async function startRedirectCheckout(code,planId) {
+          const returnURL=new URL(window.location.href);
+          for(const key of ["amp_checkout","subscription_id","ba_token","token"])returnURL.searchParams.delete(key);
+          returnURL.hash="";
+          const successURL=new URL(returnURL);successURL.searchParams.set("amp_checkout","approved");
+          const cancelURL=new URL(returnURL);cancelURL.searchParams.set("amp_checkout","cancelled");
+          const payload=await edgeRequest({action:"create_checkout",plan_code:String(code),plan_id:planId,client_id:config.paypalClientId,request_id:checkoutRequestId(code),return_url:returnURL.href,success_url:successURL.href,cancel_url:cancelURL.href},"create checkout");
+          if(payload.ok!==true)throw new Error("Checkout service did not confirm creation.");
+          if(!/^I-[A-Za-z0-9]+$/.test(payload.subscription_id||""))throw new Error("PayPal did not return a subscription ID.");
+          const approval=approvalURL(payload.approve_url||payload.approval_url||payload.links?.find(l=>l.rel==="approve")?.href);
+          pendingSet("amp_pending_paypal_subscription",payload.subscription_id);
+          pendingSet("amp_pending_paypal_plan",String(code));
+          pendingSet("amp_pending_paypal_approval_url",approval.href);
+          try{localStorage.setItem("amp_last_paypal_subscription_"+user().id,payload.subscription_id);}catch(_){}
           updatePendingApprovalUI();
-          message(
-            "Redirecting to PayPal to approve your annual subscription…",
-            "info",
-          );
+          message("Redirecting to PayPal for approval…","info");
           window.location.assign(approval.href);
         }
         function readPendingApproval() {
-          const id =
-            sessionStorage.getItem("amp_pending_paypal_subscription") || "";
-          const plan = sessionStorage.getItem("amp_pending_paypal_plan") || "";
-          const href =
-            sessionStorage.getItem("amp_pending_paypal_approval_url") || "";
-          try {
-            const url = new URL(href);
-            if (
-              !/^I-[A-Za-z0-9]+$/.test(id) ||
-              !["20", "60"].includes(plan) ||
-              url.protocol !== "https:" ||
-              url.hostname !== "www.paypal.com" ||
-              !url.pathname.startsWith("/webapps/billing/subscriptions")
-            )
-              return null;
-            return { id, plan, href: url.href };
-          } catch {
-            return null;
-          }
+          const id=pendingGet("amp_pending_paypal_subscription"),plan=pendingGet("amp_pending_paypal_plan"),href=pendingGet("amp_pending_paypal_approval_url");
+          try{if(!/^I-[A-Za-z0-9]+$/.test(id)||!["20","60"].includes(plan))return null;return {id,plan,href:approvalURL(href).href};}catch(_){return null;}
         }
         function clearPendingApproval() {
-          for (const k of [
-            "amp_pending_paypal_subscription",
-            "amp_pending_paypal_plan",
-            "amp_pending_paypal_approval_url",
-          ])
-            sessionStorage.removeItem(k);
-          updatePendingApprovalUI();
+          for(const key of ["amp_pending_paypal_subscription","amp_pending_paypal_plan","amp_pending_paypal_approval_url","amp_checkout_request_20","amp_checkout_request_60"])pendingRemove(key);
+          requestCache.clear();updatePendingApprovalUI();
         }
         function updatePendingApprovalUI() {
           const pending = readPendingApproval();
           const button = el("paypalResumeApproval");
           if (button) button.classList.toggle("hidden", !pending);
           const note = el("paypalPendingNote");
-          if (note)
-            note.textContent = pending
-              ? `Existing $${pending.plan} approval is pending (subscription ${pending.id}). You can reopen it instead of creating another subscription. Only PayPal can complete approval.`
-              : "";
+          if(note)note.textContent=pending
+            ? `Your $${pending.plan} approval is pending. Reopen the existing PayPal session instead of paying again. Reference: ${pending.id}.`
+            : confirmedPendingCheckout?.state==="creating"
+              ? `Your $${confirmedPendingCheckout.plan_code} checkout is being recovered. Continue with the same plan.`
+              : confirmedPendingCheckout ? "Your existing payment is awaiting verification. Check membership or contact support." : "";
         }
         async function selectPlan(code) {
           if (membershipState === "active") {
@@ -5433,7 +5128,7 @@
           if (pending && pending.plan === code) {
             button.textContent = `Reopen existing PayPal approval — $${code}/year`;
             message(
-              `Subscription ${pending.id} is awaiting PayPal approval. Reopen the existing approval page rather than creating another subscription. If PayPal reports the link has expired, select Retry checkout to create a fresh session.`,
+              `Subscription ${pending.id} is awaiting PayPal approval. Reopen the existing approval page rather than creating another subscription. If PayPal reports the link has expired, check membership or contact support before paying again.`,
               "warning",
             );
           }
@@ -5458,10 +5153,8 @@
             );
             return;
           }
-          message(
-            "Your plan is selected. Continue to PayPal to review and authorize the subscription.",
-            "info",
-          );
+          if(!pending)message("Your plan is selected. Continue to PayPal to review and authorize the subscription.","info");
+          else if(pending.plan!==code)message("You have a pending approval for another plan. Resume it or check its status before changing plans.","warning");
           button.addEventListener("click", async () => {
             if (busyCheckout) return;
             busyCheckout = true;
@@ -5470,25 +5163,35 @@
               '<span class="amp-action-spinner" aria-hidden="true"></span>Connecting securely to PayPal…';
             try {
               if (!user()) throw new Error("Sign in again before subscribing.");
-              const existingPending = readPendingApproval();
-              if (existingPending && existingPending.plan === code) {
-                message("Reopening the existing PayPal approval page…", "info");
-                window.location.assign(existingPending.href);
-                return;
+              checkoutRef="membership status";
+              if(checking)throw new Error("Membership verification is already running. Wait for the result and try again.");
+              await refresh({silent:true});
+              if(membershipState==="active"){message("Your membership is already active.","success");busyCheckout=false;return;}
+              if(membershipState==="error"||membershipState==="unknown")throw new Error("Confirm your current membership before creating another payment. "+lastError);
+              const existingPending=readPendingApproval();
+              if(existingPending&&existingPending.plan===code){
+                message("Reopening your existing PayPal approval…","info");
+                window.location.assign(existingPending.href);return;
               }
-              message("Creating a secure PayPal approval session…", "info");
-              await startRedirectCheckout(code, planId);
+              if(existingPending||confirmedPendingCheckout&&String(confirmedPendingCheckout.plan_code)!==code)throw new Error("A different plan is awaiting approval. Resume it before changing plans.");
+              if(checkoutSyncWarning&&!confirmedPendingCheckout)throw new Error(checkoutSyncWarning+" Check membership again before paying.");
+              if(confirmedPendingCheckout&&confirmedPendingCheckout.state!=="creating")throw new Error("Your earlier subscription is awaiting verification. Check membership or contact support.");
+              if(!confirmedPendingCheckout&&["pending","approved","suspended"].includes(current?.status))throw new Error("A previous payment is awaiting verification. Check membership before creating another payment.");
+              checkoutRef="plan check";
+              message("Checking the selected PayPal plan…","info");
+              await checkPaypalPlan(code,planId);
+              checkoutRef="create checkout";
+              message("Creating a secure PayPal approval session…","info");
+              await startRedirectCheckout(code,planId);
             } catch (error) {
-              console.error("[AMP PayPal redirect checkout]", error);
+              reportCheckout(error,checkoutRef||"checkout");
               message(
                 "Unable to start PayPal checkout: " +
                   humanError(error) +
-                  " No membership has been activated.",
+                  " Check membership before attempting another payment.",
                 "error",
               );
-              if (diagnostic)
-                diagnostic.textContent =
-                  "Checkout is temporarily unavailable. Please contact support if the problem continues.";
+              if (diagnostic && error?.code==="TIMEOUT")diagnostic.textContent+=" · Check membership before retrying. The request reference is retained.";
               busyCheckout = false;
               button.disabled = false;
               button.textContent = `Try checkout again — $${code}/year`;
@@ -5497,11 +5200,11 @@
         }
         async function resumePayPalCheckout() {
           const url = new URL(window.location.href);
-          const result = url.searchParams.get("amp_checkout");
+          const pendingId=pendingGet("amp_pending_paypal_subscription");
+          const supplied=url.searchParams.get("subscription_id");
+          const result=url.searchParams.get("amp_checkout")||((/^I-[A-Za-z0-9]+$/.test(supplied||"")||(url.searchParams.has("ba_token")&&pendingId))?"approved":"");
           if (!result) return;
-          const subscriptionId =
-            url.searchParams.get("subscription_id") ||
-            sessionStorage.getItem("amp_pending_paypal_subscription");
+          const subscriptionId=supplied||pendingId;
           for (const key of [
             "amp_checkout",
             "subscription_id",
@@ -5514,22 +5217,20 @@
             "",
             url.pathname + url.search + url.hash,
           );
-          if (result === "cancelled") {
-            clearPendingApproval();
-            showDialog();
-            message(
-              "PayPal approval was cancelled. You have not been charged by this checkout. Choose a plan to try again.",
-              "warning",
-            );
+          if(result==="cancelled"){
+            await refresh({silent:true});
+            if(membershipState!=="active"){
+              showDialog(true);
+              selectPlan(readPendingApproval()?.plan||confirmedPendingCheckout?.plan_code||"20");
+              message("You left the PayPal approval page. Your existing checkout can be resumed if it is still pending. Check membership before paying again.","warning");
+            }
             return;
           }
           if (result !== "approved") return;
-          showDialog();
+          showDialog(true);
           if (!subscriptionId || !/^I-[A-Za-z0-9]+$/.test(subscriptionId)) {
-            message(
-              "Returned from PayPal, but the subscription ID is missing. Check your PayPal account and contact support before retrying.",
-              "error",
-            );
+            await refresh({silent:true});
+            if(membershipState!=="active")message("Returned from PayPal without a subscription reference. Check membership before retrying. If payment was approved, contact support.","warning");
             return;
           }
           busyCheckout = true;
@@ -5543,25 +5244,15 @@
               subscription_id: subscriptionId,
               status: verified.status,
             });
-            if (verified.status === "active") {
+            await refresh({silent:true});
+            if(verified.status==="active"&&membershipState==="active"){
               clearPendingApproval();
-              // The trusted Edge Function has verified PayPal's ACTIVE status.
-              // Refresh from Supabase to display the membership and CEO welcome.
-              if (el("subscriptionDialog")?.open)
-                el("subscriptionDialog").close();
-              message(
-                "PayPal membership verified and activated successfully.",
-                "success",
-              );
-            } else {
-              message(
-                `PayPal reports ${verified.status} for subscription ${subscriptionId}. Approval is not complete, so membership remains locked. If PayPal shows an error after login, check the PayPal buyer's funding method and the Business merchant's recurring-payment eligibility.`,
-                "warning",
-              );
+              message("PayPal membership verified and activated successfully.","success");
+            }else{
+              message("PayPal status: "+verified.status.toUpperCase()+". Membership is not yet confirmed. Use Check membership again before starting another payment.","warning");
             }
-            await refresh({ silent: true });
           } catch (error) {
-            console.error("[AMP PayPal return verification]", error);
+            reportCheckout(error,"return verification");
             message(
               `Your PayPal approval returned, but verification was unsuccessful: ${humanError(error)}. Do not start another checkout until your subscription is checked. Subscription ID: ${subscriptionId}.`,
               "error",
@@ -5580,24 +5271,26 @@
           el("paypalOptionButton")?.addEventListener("click", () => {
             if (membershipState === "active" || activeMembership()) return;
             showDialog(true);
-            if (lastSelected) selectPlan(lastSelected);
+            selectPlan(readPendingApproval()?.plan || confirmedPendingCheckout?.plan_code || lastSelected || "20");
           });
           el("subscriptionChange")?.addEventListener("click", () => {
             if (membershipState === "active" || activeMembership()) return;
             showDialog(true);
-            if (lastSelected) selectPlan(lastSelected);
+            selectPlan(readPendingApproval()?.plan || confirmedPendingCheckout?.plan_code || lastSelected || "20");
           });
           el("subscriptionRetry")?.addEventListener("click", () => refresh());
-          el("paypalResumeApproval")?.addEventListener("click", () => {
-            const pending = readPendingApproval();
-            if (!pending) {
-              message(
-                "No valid pending PayPal approval link is stored in this browser tab.",
-                "warning",
-              );
-              return;
-            }
-            window.location.assign(pending.href);
+          el("paypalResumeApproval")?.addEventListener("click", async () => {
+            if(busyCheckout||checking)return;
+            busyCheckout=true;
+            try{
+              await refresh({silent:true});
+              if(membershipState==="active")return;
+              if(membershipState==="error")throw new Error(lastError||"Membership check failed.");
+              const pending=readPendingApproval();
+              if(!pending)throw new Error("There is no verified pending approval link. Check membership or contact support.");
+              window.location.assign(pending.href);
+            }catch(error){message(humanError(error),"warning");}
+            finally{busyCheckout=false;}
           });
           updatePendingApprovalUI();
           el("paypalRetrySelected")?.addEventListener("click", () => {
@@ -5605,12 +5298,12 @@
               message("Choose the $20 or $60 plan first.", "info");
               return;
             }
-            clearPendingApproval();
+            if(readPendingApproval()){
+              message("Check membership first or reopen the pending approval. If PayPal confirms it is cancelled or expired, contact support before creating a replacement.","warning");
+              return;
+            }
             selectPlan(lastSelected);
-            message(
-              "Previous checkout link cleared. Continue to PayPal to create a fresh Live approval session.",
-              "info",
-            );
+            message("Checkout is ready to retry using the existing request reference. Check membership before approving payment.","info");
           });
           el("memberWelcomeContinue")?.addEventListener(
             "click",
@@ -5626,9 +5319,8 @@
               b.addEventListener("click", () => selectPlan(b.dataset.subPlan)),
             );
           updatePendingApprovalUI();
-          const checkoutResult = new URL(window.location.href).searchParams.get(
-            "amp_checkout",
-          );
+          const checkoutParams=new URL(window.location.href).searchParams;
+          const checkoutResult=checkoutParams.has("amp_checkout")||checkoutParams.has("subscription_id")||(checkoutParams.has("ba_token")&&pendingGet("amp_pending_paypal_subscription"));
           if (checkoutResult) {
             resumePayPalCheckout().finally(() => {
               if (membershipState === "unknown") refresh();
@@ -5638,8 +5330,9 @@
           }
         }
         window.ampMembership = { init, refresh };
+        if (user()) init();
       })();
     </script>
-    <script defer src="./amp-support-chatbot.js"></script>
+    <script defer src="./amp-support-chatbot.js?v=2"></script>
   </body>
 </html>
